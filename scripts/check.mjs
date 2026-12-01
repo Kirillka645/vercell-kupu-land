@@ -18,4 +18,12 @@ assert(catalog.items.every((t) => t.title && t.source !== 'offline-fallback'), '
 const html = await readFile(new URL('index.html', out), 'utf8');
 for (const match of html.matchAll(/(?:src|href)="\.\/([^"?#]+)"/g)) await access(new URL(match[1], out));
 assert(!/href="\/(?!\/)|src="\/(?!\/)/.test(html), 'Root assets break project Pages');
+const metadataText = await readFile(new URL('player-metadata.json', out), 'utf8');
+const metadata = JSON.parse(metadataText);
+assert.equal(metadata.qualityScope, 'provider-catalog-not-playback');
+assert(!/token_movie|[?&]token=|Bearer\s|"(?:embedUrl|iframe|token)"/.test(metadataText), 'Private provider data in metadata');
+for (const item of Object.values(metadata.items)) for (const source of Object.values(item.sources || {})) {
+  if (source.resolutions) assert(source.resolutions.every(n => Number.isInteger(n) && n >= 144 && n <= 4320));
+  if (source.check) assert.equal(source.check.playbackVerified, false);
+}
 console.log(`Checks passed: JavaScript syntax, ${catalog.items.length} unique titles, relative assets, credential patterns.`);

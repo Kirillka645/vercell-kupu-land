@@ -1,5 +1,5 @@
 {
   "name": "kupuland-pages", "version": "3.0.0", "private": true, "type": "module",
-  "scripts": { "build": "node scripts/build.mjs", "catalog": "node scripts/catalog.mjs", "check": "node scripts/check.mjs", "preview": "node scripts/serve.mjs" },
+  "scripts": { "build": "node scripts/build.mjs", "catalog": "node scripts/catalog.mjs", "players": "node scripts/player-metadata.mjs", "test": "node --test tests/*.test.mjs", "check": "node scripts/check.mjs", "preview": "node scripts/serve.mjs" },
   "engines": { "node": ">=22" }
 }

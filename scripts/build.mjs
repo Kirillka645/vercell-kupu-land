@@ -3,7 +3,7 @@ const out = new URL('../dist/', import.meta.url);
 await mkdir(out, { recursive: true });
 await cp(new URL('../public/', import.meta.url), out, { recursive: true });
 await cp(new URL('../src/design-system/', import.meta.url), new URL('design-system/', out), { recursive: true });
-for (const name of ['app.js', 'app.css', 'cinema.css', 'adapters.js', 'store.js', 'data.js', 'admin-ui.js', 'tv-channels.js', 'platform.js', 'static-catalog.js']) {
+for (const name of ['app.js', 'app.css', 'cinema.css', 'adapters.js', 'store.js', 'data.js', 'admin-ui.js', 'tv-channels.js', 'platform.js', 'static-catalog.js', 'player-sources.js']) {
   const sourceName = name === 'data.js' ? 'catalog-data.js' : name === 'admin-ui.js' ? 'public-admin.js' : name;
   let text = await readFile(new URL(`../src/v2/${sourceName}`, import.meta.url), 'utf8');
   if (name === 'app.js' || name === 'admin-ui.js') {

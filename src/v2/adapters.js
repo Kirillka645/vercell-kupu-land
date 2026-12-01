@@ -393,22 +393,17 @@ export const playerSourcesAdapter = {
       if (extra.imdb) q.set('imdb', String(extra.imdb));
       if (extra.tmdb) q.set('tmdb', String(extra.tmdb));
       if (extra.type) q.set('type', String(extra.type));
+      if (extra.season) q.set('season', String(extra.season));
+      if (extra.episode) q.set('episode', String(extra.episode));
       const data = await getJson(`/api/player?${q.toString()}`);
       const list = Array.isArray(data?.sources) ? data.sources : Array.isArray(data) ? data : [];
-      let preferred =
+      const preferred =
         localStorage.getItem('kupu:player') ||
         localStorage.getItem('kupu:player-default') ||
-        'alloha';
-      // Dead legacy hosts only
-      if (/^(ashdi|voidboost|vibix)$/i.test(preferred)) preferred = 'alloha';
-      const idx = list.findIndex(
-        (s) => s.id === preferred || s.label === preferred || new RegExp(preferred, 'i').test(s.label || s.id || '')
-      );
-      if (idx > 0) {
-        const [item] = list.splice(idx, 1);
-        list.unshift(item);
-      }
-      return list;
+        'auto';
+      // Keep metadata and availability warnings while selecting a usable default.
+      const score = s => !s.embedUrl ? 400 : s.id === 'trailer' ? 300 : s.check?.ok === false ? 200 : s.id === preferred ? -1 : 0;
+      return list.sort((a, b) => score(a) - score(b));
     } catch {
       return [];
     }

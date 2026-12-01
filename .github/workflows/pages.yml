@@ -25,6 +25,17 @@ jobs:
         env:
           KINOPOISK_TOKEN: ${{ secrets.KINOPOISK_TOKEN }}
         run: npm run catalog
+      - uses: actions/cache@v4
+        with:
+          path: public/player-metadata.json
+          key: player-metadata-${{ github.run_id }}
+          restore-keys: player-metadata-
+      - name: Refresh player resolution metadata (no iframe credentials)
+        continue-on-error: true
+        env:
+          ALLOHA_TOKEN: ${{ secrets.ALLOHA_TOKEN }}
+        run: npm run players
+      - run: npm test
       - run: npm run build
       - run: npm run check
       - uses: actions/configure-pages@v5

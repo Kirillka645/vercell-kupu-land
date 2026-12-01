@@ -1,5 +1,6 @@
 import { titles, collections, genresList, KP_GENRES, getTitle, getCollection, rememberTitle, rememberTitles } from './data.js';
 import { catalogAdapter, playerSourcesAdapter, analytics, isPlaceholderOverview, asItems, normalizeTrailerEmbed } from './adapters.js';
+import { PLAYER_NAMES } from './player-sources.js';
 import {
   TV_GENRES_FALLBACK,
   fetchTvList,
@@ -1163,6 +1164,8 @@ async function player(id) {
     imdb: t.imdb_id || t.imdb || null,
     tmdb: t.tmdb_id || null,
     type: t.type,
+    season,
+    episode,
   });
   // Prefer trailer source last unless trailersFirst
   if (getState().preferences.trailersFirst) {
@@ -1173,13 +1176,12 @@ async function player(id) {
   }
   const first = sources[0];
   analytics.track('play_start', { id: t.id, season, episode });
-  if (first?.id) playerSourcesAdapter.remember(first.id);
   markEpisode(t.id, season, episode, { title: t.title, poster: t.poster, type: t.type });
 
   const sourceButtons = sources
     .map(
       (s, i) =>
-        `<button type="button" class="source-chip ${i === 0 ? 'is-active' : ''} ${s.requiresVpn ? 'is-vpn' : ''} ${s.recommended ? 'is-rec' : ''}" data-embed="${esc(s.embedUrl)}" data-source-id="${esc(s.id)}" data-source-i="${i}" title="${esc(s.label)}${s.requiresVpn ? ' (может нужен VPN)' : ''}">${esc(s.label)}${s.badge ? `<span class="source-badge">${esc(s.badge)}</span>` : ''}</button>`
+        `<button type="button" class="source-chip ${i === 0 ? 'is-active' : ''} ${s.warning ? 'has-warning' : ''}" ${s.embedUrl ? `data-embed="${esc(s.embedUrl)}"` : 'disabled'} data-source-id="${esc(s.id)}" data-source-label="${esc(s.label)}" data-source-description="${esc(s.description)}" data-source-i="${i}" aria-pressed="${i === 0}" title="${esc(s.description)}">${esc(s.label)}${s.qualityLabel ? `<span class="source-badge">${esc(s.qualityLabel)}</span>` : ''}${s.warning ? `<span class="source-warning">${esc(s.warning)}</span>` : ''}</button>`
     )
     .join('');
 
@@ -1206,7 +1208,7 @@ async function player(id) {
           <div class="player-frame-wrap">
             ${
               first
-                ? `<div class="player-loading" id="playerLoading"><div class="skeleton-pulse"></div><p id="playerLoadingText">Подключаем ${esc(first.label)}…</p><small id="playerFallbackHint">Если не грузит — сменим источник</small></div><iframe id="playerFrame" class="player-iframe" src="${esc(first.embedUrl)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="${esc(t.title)}"></iframe>`
+                ? `<div class="player-loading" id="playerLoading"><div class="skeleton-pulse"></div><p id="playerLoadingText">Подключаем ${esc(first.label)}…</p><small>Если не грузит — выберите другой источник ниже</small></div><iframe id="playerFrame" class="player-iframe" src="${esc(first.embedUrl)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${esc(t.title)} — ${esc(first.label)}"></iframe>`
                 : `<div class="player-fallback"><p>Источники для этого тайтла не найдены</p><p class="muted" style="margin:8px 0 16px;max-width:360px;text-align:center">TMDB/IMDB ещё не сопоставлены с Kinopoisk, либо фильм слишком новый для плееров.</p><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="button button-primary" data-go="/${t.type || 'movie'}/${t.id}">К карточке</button>${(t.trailers && t.trailers[0]) ? `<button class="button button-secondary" type="button" data-trailer="${esc(t.trailers[0].embedUrl || t.trailers[0].url || '')}">Трейлер</button>` : ''}<button class="button button-ghost" data-go="/catalog">В каталог</button></div></div>`
             }
           </div>
@@ -1214,7 +1216,13 @@ async function player(id) {
       </div>
       <div class="player-dock" id="playerDock">
         <div class="player-sources-head"><span>Источники</span><small id="sourceStatus">1–9 · Esc назад</small></div>
-        <div class="player-sources" role="tablist" aria-label="Плееры">${sourceButtons || '<p class="muted">Источники не найдены</p>'}</div>
+        <div class="player-sources" role="group" aria-label="Плееры">${sourceButtons || '<p class="muted">Источники не найдены</p>'}</div>
+        <p class="source-detail" id="sourceDetail" role="status">${esc(first?.description || 'Выберите доступный источник.')}</p>
+        <div class="player-source-actions">
+          <button type="button" class="button button-secondary compact" id="nextSource">Не работает? Другой плеер →</button>
+          <button type="button" class="soft-login" id="refreshSources">Обновить источники</button>
+          <details class="quality-help"><summary>Как включить 4K?</summary><p>Откройте шестерёнку внутри выбранного плеера → «Качество» → 2160p / 4K, если такой вариант доступен. Метка «4K · каталог» означает, что провайдер указал 2160p для этого фильма, а не что воспроизведение проверено. Разрешение зависит от фильма, озвучки, устройства и доступности провайдера.</p></details>
+        </div>
         <div class="player-below">
           <button type="button" class="soft-login" id="playerBackLink">← К карточке</button>
           ${
@@ -1338,7 +1346,7 @@ function settingsContent(section, s, p) {
       ${settingSwitch('trailersFirst', 'Сначала предлагать трейлер в плеере', p.trailersFirst)}
       <label class="field">Плеер по умолчанию
         <select id="defaultPlayer">
-          ${['alloha', 'collaps', 'kodik', 'vidsrc', 'vidsrc2', 'multiembed', '2embed', 'videasy', 'vidlink', 'kinodivbox', 'hdvb'].map((id) => `<option value="${id}" ${(p.defaultPlayer || 'alloha') === id ? 'selected' : ''}>${id}</option>`).join('')}
+          ${Object.entries(PLAYER_NAMES).filter(([id]) => id !== 'trailer').map(([id, label]) => `<option value="${id}" ${(p.defaultPlayer || 'auto') === id ? 'selected' : ''}>${label}</option>`).join('')}
         </select>
       </label>
       <label class="field">Панель «назад» в плеере
@@ -1347,9 +1355,7 @@ function settingsContent(section, s, p) {
           <option value="always" ${p.playerChrome === 'always' ? 'selected' : ''}>Всегда видна</option>
         </select>
       </label>
-      <label class="field">Качество (метка)
-        <select id="quality"><option ${p.quality === 'auto' ? 'selected' : ''}>auto</option><option>1080p</option><option>4K</option></select>
-      </label>
+      <p class="source-detail">Качество выбирается шестерёнкой внутри самого плеера. 4K / 2160p появляется только при наличии такого разрешения у выбранного источника и озвучки. Общая настройка сайта не может изменить качество стороннего iframe.</p>
       <button class="button button-primary" id="savePlayback">Сохранить</button>`;
   }
   if (section === 'hotkeys') {
@@ -3011,32 +3017,6 @@ function bind() {
       render();
     }
   });
-  const switchSource = (b) => {
-    if (!b) return;
-    const frame = document.querySelector('#playerFrame');
-    const loading = document.querySelector('#playerLoading');
-    if (loading) {
-      loading.hidden = false;
-      loading.querySelector('p').textContent = `Подключаем ${b.childNodes[0]?.textContent?.trim() || b.textContent.replace(/\s+/g, ' ').trim()}…`;
-    }
-    if (frame) {
-      frame.style.opacity = '0.35';
-      frame.src = b.dataset.embed;
-      frame.onload = () => {
-        frame.style.opacity = '1';
-        if (loading) loading.hidden = true;
-      };
-    }
-    document.querySelectorAll('.source-chip').forEach((x) => x.classList.remove('is-active'));
-    b.classList.add('is-active');
-    if (b.dataset.sourceId) playerSourcesAdapter.remember(b.dataset.sourceId);
-    showToast(`Источник: ${b.childNodes[0]?.textContent || b.textContent}`);
-  };
-  document.querySelectorAll('[data-embed]').forEach((b) => b.addEventListener('click', () => switchSource(b)));
-  // stash for 1-9 keys
-  window.__kupuSwitchSource = switchSource;
-  window.__kupuSources = [...document.querySelectorAll('[data-embed]')];
-
   document.querySelector('#playerFs')?.addEventListener('click', () => {
     const screen = document.querySelector('.player-screen');
     if (!screen) return;
@@ -3244,11 +3224,11 @@ function bindSettings() {
       autoplay: document.querySelector('#autoplay')?.checked ?? true,
       trailersFirst: document.querySelector('#trailersFirst')?.checked ?? false,
       hoverTrailers: document.querySelector('#hoverTrailers')?.checked ?? true,
-      defaultPlayer: document.querySelector('#defaultPlayer')?.value || 'alloha',
+      defaultPlayer: document.querySelector('#defaultPlayer')?.value || 'auto',
       playerChrome: document.querySelector('#playerChrome')?.value || 'auto',
-      quality: document.querySelector('#quality')?.value || 'auto',
     });
-    localStorage.setItem('kupu:player-default', getState().preferences.defaultPlayer || 'alloha');
+    localStorage.setItem('kupu:player-default', getState().preferences.defaultPlayer || 'auto');
+    localStorage.removeItem('kupu:player');
     showToast('Настройки просмотра сохранены');
   });
   document.querySelector('#saveAccount')?.addEventListener('click', () => showToast('Имя сохранено локально'));
@@ -3278,7 +3258,6 @@ function initPlayer() {
   if (!root) return;
   const frame = document.querySelector('#playerFrame');
   const loading = document.querySelector('#playerLoading');
-  const page = root;
   const season = Number(root.dataset.season) || 1;
   const episode = Number(root.dataset.episode) || 1;
   const meta = {
@@ -3290,7 +3269,7 @@ function initPlayer() {
   };
   // Toolbar sits above the video — no overlay chrome to show/hide over iframe
 
-  // Auto-fallback: if iframe doesn't "settle", try next source
+  // An iframe load is not proof of playback; don't interrupt a slow source automatically.
   let sourceIndex = 0;
   let settled = false;
   let fallbackTimer = null;
@@ -3308,11 +3287,15 @@ function initPlayer() {
     if (i < 0 || i >= chips.length) return;
     sourceIndex = i;
     const chip = chips[i];
-    chips.forEach((c) => c.classList.remove('is-active'));
+    chips.forEach((c) => { c.classList.remove('is-active'); c.setAttribute('aria-pressed', 'false'); });
     chip.classList.add('is-active');
+    chip.setAttribute('aria-pressed', 'true');
+    const detail = document.querySelector('#sourceDetail');
+    if (detail) detail.textContent = chip.dataset.sourceDescription || '';
     if (frame) {
-      setLoading(`Подключаем ${chip.childNodes[0]?.textContent?.trim() || 'источник'}…`);
+      setLoading(`Подключаем ${chip.dataset.sourceLabel || 'источник'}…`);
       frame.style.opacity = '0.35';
+      frame.title = `${root.dataset.titleName} — ${chip.dataset.sourceLabel}`;
       frame.src = chip.dataset.embed;
     }
     if (chip.dataset.sourceId) playerSourcesAdapter.remember(chip.dataset.sourceId);
@@ -3325,22 +3308,19 @@ function initPlayer() {
   const scheduleFallback = () => {
     clearTimeout(fallbackTimer);
     fallbackTimer = setTimeout(() => {
-      if (settled) return;
-      if (sourceIndex + 1 < chips.length) {
-        showToast(`Источник молчит — пробуем следующий`);
-        switchTo(sourceIndex + 1, `Авто: источник ${sourceIndex + 2}/${chips.length}`);
-      } else {
-        const st = document.querySelector('#sourceStatus');
-        if (st) st.textContent = 'Все источники перебраны — выбери вручную';
-        if (loading) loading.hidden = true;
-      }
+      if (settled || !root.isConnected) return;
+      const st = document.querySelector('#sourceStatus');
+      if (st) st.textContent = 'Долго загружается — попробуйте другой плеер';
+      if (loading) loading.hidden = true;
+      if (frame) frame.style.opacity = '1';
     }, 8000);
   };
 
   if (frame) {
     frame.addEventListener('load', () => {
-      // Cross-origin can't detect real playback; treat load as soft settle after short delay
+      // Cross-origin document load only; no playback/quality claim.
       setTimeout(() => {
+        if (!root.isConnected) return;
         settled = true;
         frame.style.opacity = '1';
         if (loading) loading.hidden = true;
@@ -3349,6 +3329,7 @@ function initPlayer() {
     });
     scheduleFallback();
     setTimeout(() => {
+      if (!root.isConnected) return;
       if (loading) loading.hidden = true;
       if (frame) frame.style.opacity = '1';
     }, 3500);
@@ -3357,7 +3338,7 @@ function initPlayer() {
   // Manual source switch clears fallback chain index
   window.__kupuSwitchSource = (b) => {
     const i = chips.indexOf(b);
-    if (i >= 0) switchTo(i, `Источник: ${b.childNodes[0]?.textContent?.trim() || ''}`);
+    if (i >= 0) switchTo(i, `Выбран ${b.dataset.sourceLabel} · 1–9 переключить`);
     else if (b?.dataset?.embed && frame) {
       frame.src = b.dataset.embed;
     }
@@ -3367,6 +3348,18 @@ function initPlayer() {
       e.preventDefault();
       window.__kupuSwitchSource(chip);
     });
+  });
+  document.querySelector('#nextSource')?.addEventListener('click', () => {
+    if (chips.length) window.__kupuSwitchSource(chips[(sourceIndex + 1) % chips.length]);
+  });
+  document.querySelector('#refreshSources')?.addEventListener('click', () => render());
+  document.querySelector('.player-sources')?.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const index = chips.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? chips.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + chips.length) % chips.length;
+    chips[next]?.focus();
   });
 
   const playerId = String(root.dataset.player || '');
@@ -3404,6 +3397,7 @@ function initPlayer() {
       flush(true);
       clearInterval(playerTimer);
       playerTimer = null;
+      clearTimeout(fallbackTimer);
       removeEventListener('pagehide', onHide);
       removeEventListener('beforeunload', onHide);
       obs.disconnect();

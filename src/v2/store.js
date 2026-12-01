@@ -9,7 +9,7 @@ const defaultPrefs = {
   accent: 'amber', // amber | rose | mint | violet | sky
   density: 'comfortable', // comfortable | compact
   playerChrome: 'auto', // auto | always
-  defaultPlayer: 'alloha',
+  defaultPlayer: 'auto',
   hideSpoilers: false,
   showAdult: true,
   trailersFirst: false,

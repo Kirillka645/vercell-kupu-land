@@ -1,4 +1,5 @@
 import { assetUrl, apiFetch } from './platform.js';
+import { loadPlayerSources } from './player-sources.js';
 let catalog;
 let usingSnapshot = false;
 export const isSnapshot = () => usingSnapshot;
@@ -56,14 +57,7 @@ export async function catalogJson(path) {
     const data = await load();
     return [data.items[Math.floor(Math.random() * data.items.length)]];
   }
-  if (u.pathname === '/api/player' && /^\d+$/.test(u.searchParams.get('contentId') || '')) {
-    const id = encodeURIComponent(u.searchParams.get('contentId'));
-    return { sources: [
-      { id: 'collaps', label: 'Collaps', embedUrl: `https://api.namy.ws/embed/kp/${id}` },
-      { id: 'kodik', label: 'Kodik', embedUrl: `https://kodikplayer.com/find-player?kinopoiskID=${id}` },
-      { id: 'kinodivbox', label: 'KinoDivBox', embedUrl: `https://kinodivbox.github.io/iframe?id=${id}` },
-    ] };
-  }
+  if (u.pathname === '/api/player') return loadPlayerSources(u.searchParams, { assetUrl, apiFetch });
   if (u.pathname === '/api/kp_info2') {
     const data = await load();
     const item = data.items.find((t) => String(t.id) === u.searchParams.get('id'));
