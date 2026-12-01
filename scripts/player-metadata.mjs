@@ -9,8 +9,9 @@ let previous = { items: {} };
 try { previous = JSON.parse(await readFile(target, 'utf8')); } catch {}
 const items = {};
 const probes = new Set(['258687', '111543', '447301', '535341', '1043658']);
-let cursor = 0, completed = 0, failed = 0, stopped = false;
+let cursor = 0, completed = 0, failed = 0, consecutiveFailures = 0, stopped = false;
 const checkedAt = new Date().toISOString();
+const deadline = Date.now() + 120000;
 // Refresh a bounded batch, oldest/missing entries first. The workflow caches progress.
 const queue = [...catalog.items].filter(t => probes.has(String(t.id)) || !previous.items[String(t.id)]?.sources?.alloha?.checkedAt ||
   Date.now() - Date.parse(previous.items[String(t.id)].sources.alloha.checkedAt) > 24 * 60 * 60 * 1000)
@@ -29,7 +30,7 @@ async function probe(url) {
 }
 
 async function worker() {
-  while (!stopped && cursor < queue.length) {
+  while (!stopped && Date.now() < deadline && cursor < queue.length) {
     const title = queue[cursor++];
     const id = String(title.id);
     try {
@@ -38,7 +39,7 @@ async function worker() {
       });
       // Respect provider limits instead of issuing further requests after a refusal.
       if ([401, 403, 429].includes(response.status)) { stopped = true; throw new Error(`Provider refused refresh (HTTP ${response.status})`); }
-      if (response.status === 404) { completed++; continue; }
+      if (response.status === 404) { completed++; consecutiveFailures = 0; await delay(650); continue; }
       if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
       const data = (await response.json()).data;
       if (!data || String(data.ids?.kp) !== id) throw new Error('Provider returned a different title');
@@ -63,12 +64,14 @@ async function worker() {
       }
       items[id] = entry;
       completed++;
+      consecutiveFailures = 0;
     } catch (error) {
       failed++;
+      consecutiveFailures++;
       if (previous.items[id]) items[id] = previous.items[id];
       // Log no URLs, provider bodies, or credentials.
       if (stopped) console.warn(error.message);
-      if (failed >= 20 && completed === 0) stopped = true;
+      if (consecutiveFailures >= 5) stopped = true;
     }
     if ((completed + failed) % 100 === 0) console.log(`Player metadata: ${completed} checked, ${failed} failed`);
     await delay(650);
