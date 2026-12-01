@@ -58,12 +58,14 @@ test('unreachable API does not remove Alloha or break public fallback players', 
   assert(sources.filter(s => s.embedUrl).length >= 6);
 });
 
-test('a datacenter 403 or timeout does not blacklist a source for every viewer', () => {
-  for (const httpStatus of [403, 429, null]) {
+test('datacenter restrictions do not blacklist public sources for every viewer', () => {
+  for (const httpStatus of [403, 429, 404, 410, null]) {
     const sources = mergeSources([], fallback(), { sources: { collaps: { check: { ok: false, httpStatus } } } });
     assert.equal(sources[0].id, 'collaps');
-    assert.equal(sources[0].warning, 'Проверка ограничена');
-    assert.match(sources[0].description, /Это не доказывает/);
+    if (![404, 410].includes(httpStatus)) {
+      assert.equal(sources[0].warning, 'Проверка ограничена');
+      assert.match(sources[0].description, /Это не доказывает/);
+    }
   }
 });
 

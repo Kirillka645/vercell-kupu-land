@@ -66,8 +66,9 @@ function contentMissing(source) {
 
 export function orderPlayerSources(list, preferred = 'auto') {
   const order = ['alloha', 'collaps', 'hdvb', 'kodik', 'vidsrc', 'multiembed', '2embed', 'kinodivbox', 'trailer'];
-  // A datacenter's 403/network timeout must not blacklist an otherwise usable player.
-  const score = s => !s.embedUrl ? 400 : s.id === 'trailer' ? 300 : contentMissing(s) ? 200 : s.id === preferred ? -1 : s.via === 'kinodivbox' ? 100 : order.indexOf(s.id);
+  // Public providers also return 404/410 for datacenter IPs. Treat their probes as
+  // advisory; only demote failed authenticated resolvers, keeping public fallback stable.
+  const score = s => !s.embedUrl ? 400 : s.id === 'trailer' ? 300 : contentMissing(s) && ['alloha', 'hdvb'].includes(s.id) ? 200 : s.id === preferred ? -1 : s.via === 'kinodivbox' ? 100 : order.indexOf(s.id);
   return [...list].sort((a, b) => score(a) - score(b));
 }
 
