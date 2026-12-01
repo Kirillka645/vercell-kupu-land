@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11100f">
+<meta name="description" content="KupuLand — фильмы, сериалы и онлайн-ТВ: каталог, поиск, избранное и прогресс на всех устройствах.">
+<meta name="robots" content="index,follow">
+<meta name="color-scheme" content="dark light">
+<link rel="canonical" href="https://kupuland.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KupuLand">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:title" content="KupuLand — фильмы, сериалы и онлайн-ТВ">
+<meta property="og:description" content="Смотрите фильмы, сериалы и онлайн-ТВ на KupuLand.">
+<meta property="og:url" content="https://kupuland.vercel.app/">
+<meta property="og:image" content="https://kupuland.vercel.app/favicon.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KupuLand — фильмы, сериалы и онлайн-ТВ">
+<meta name="twitter:description" content="Смотрите фильмы, сериалы и онлайн-ТВ на KupuLand.">
+<meta name="twitter:image" content="https://kupuland.vercel.app/favicon.svg">
+<title>KupuLand — фильмы, сериалы и онлайн-ТВ</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script>
+try{const s=JSON.parse(localStorage.getItem('kupu:v2')||'{}');const p=s.preferences||{};const r=document.documentElement;r.dataset.theme=p.theme||'dark';r.dataset.accent=p.accent||'amber';r.dataset.density=p.density||'comfortable';r.dataset.grid=p.gridSize||'md';if(p.reduceMotion)r.classList.add('reduce-motion')}catch(e){}
+/* Clear sticky TV mode flag that broke the normal site */
+try{localStorage.removeItem('kupu:tv')}catch(e){}
+// Always kill any service workers — old Vue/workbox SW breaks Firefox with PR_CONNECT_RESET
+(function(){
+  if(!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistrations().then(function(regs){
+    regs.forEach(function(r){if(r.scope.indexOf(location.href.split('#')[0])===0)r.unregister();});
+  }).catch(function(){});
+  if(navigator.serviceWorker.getRegistration){
+    navigator.serviceWorker.getRegistration().then(function(r){if(r&&r.scope.indexOf(location.href.split('#')[0])===0)r.unregister();}).catch(function(){});
+  }
+  if(window.caches&&caches.keys){
+    caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return k.indexOf('kupuland')===0}).map(function(k){return caches.delete(k);}));}).catch(function(){});
+  }
+})();
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">К контенту</a>
+<div id="offline" class="offline-banner" hidden>Нет соединения — покажем сохранённое</div>
+<div id="app">
+  <div class="boot-splash boot-splash-static" aria-busy="true" aria-label="Открываем кинозал">
+    <div class="boot-glow" aria-hidden="true"></div>
+    <div class="boot-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 24c4-10 12-16 28-13-2 14-11 22-25 20"/>
+        <path d="M10 27c7-1 12-5 18-12"/>
+      </svg>
+    </div>
+    <div class="boot-word">Kupu<span>Land</span></div>
+    <div class="boot-bar" aria-hidden="true"><i></i></div>
+    <p class="boot-label">Открываем кинозал</p>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="modal-root"></div>
+<div id="cmdk" class="cmdk" hidden>
+  <div class="cmdk-scrim" data-cmdk-close></div>
+  <div class="cmdk-panel" role="dialog" aria-modal="true" aria-labelledby="cmdkTitle">
+    <div class="cmdk-head">
+      <span class="cmdk-icon" aria-hidden="true">⌕</span>
+      <h2 id="cmdkTitle" class="sr-only">Поиск</h2>
+      <input id="cmdkInput" type="search" placeholder="Фильм, сериал, жанр, канал…" autocomplete="off" aria-label="Поиск по каталогу" enterkeyhint="search">
+      <kbd>Esc</kbd>
+    </div>
+    <div id="cmdkResults" class="cmdk-results" role="listbox" aria-label="Результаты поиска"></div>
+    <div class="cmdk-hint">Ctrl+K / ⌘K · Esc — закрыть · ↑↓ — навигация · Enter — открыть</div>
+  </div>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
