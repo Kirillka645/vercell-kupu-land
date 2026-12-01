@@ -50,6 +50,7 @@ export function sourceDescription(source) {
   const parts = [];
   if (source.via === 'kinodivbox') parts.push('Прямой API не ответил: резервное подключение через KinoDivBox. Внутри резервного окна также можно выбрать другой источник.');
   if (!source.embedUrl) parts.push('Для подключения нужен ответ прежнего API. Сейчас он недоступен; выберите другой источник или обновите страницу.');
+  else if (source.check?.ok === false && !contentMissing(source)) parts.push(`Сервер проверки не получил доступ${source.check.httpStatus ? ` (HTTP ${source.check.httpStatus})` : ''}. Это не доказывает, что плеер недоступен в вашей сети; можно попробовать вручную.`);
   else if (source.check?.ok === false) parts.push(`${source.check.scope === 'sample-titles' ? 'На проверенных фильмах' : 'При последней проверке'} плеер не открылся${source.check.httpStatus ? ` (HTTP ${source.check.httpStatus})` : ''}. Можно попробовать вручную или сменить источник.`);
   else parts.push('Загрузка iframe не подтверждает воспроизведение фильма.');
   if (source.maxResolution) parts.push(`Провайдер указывает до ${source.maxResolution}p для этого фильма; качество и озвучка выбираются внутри плеера.`);
@@ -57,6 +58,17 @@ export function sourceDescription(source) {
   if (source.metadataCheckedAt) parts.push(`Данные провайдера: ${source.metadataCheckedAt.slice(0, 10)}.`);
   if (source.id === 'trailer') parts.push('Это трейлер, не полный фильм.');
   return parts.join(' ');
+}
+
+function contentMissing(source) {
+  return source.check?.ok === false && [200, 404, 410].includes(source.check.httpStatus);
+}
+
+export function orderPlayerSources(list, preferred = 'auto') {
+  const order = ['alloha', 'collaps', 'hdvb', 'kodik', 'vidsrc', 'multiembed', '2embed', 'kinodivbox', 'trailer'];
+  // A datacenter's 403/network timeout must not blacklist an otherwise usable player.
+  const score = s => !s.embedUrl ? 400 : s.id === 'trailer' ? 300 : contentMissing(s) ? 200 : s.id === preferred ? -1 : s.via === 'kinodivbox' ? 100 : order.indexOf(s.id);
+  return [...list].sort((a, b) => score(a) - score(b));
 }
 
 export function mergeSources(live, fallback, item = {}, preferred = 'auto') {
@@ -80,14 +92,12 @@ export function mergeSources(live, fallback, item = {}, preferred = 'auto') {
     const enriched = { ...source, resolutions, maxResolution, check,
       metadataCheckedAt: metadata?.checkedAt || null,
       qualityLabel: maxResolution >= 2160 ? '4K · каталог' : maxResolution ? `${maxResolution}p · каталог` : '',
-      warning: !source.embedUrl ? 'API недоступен' : check?.ok === false ? 'Не открылся при проверке' : source.via === 'kinodivbox' ? 'Резерв · KinoDivBox' : '',
+      warning: !source.embedUrl ? 'API недоступен' : check?.ok === false ? contentMissing({ check }) ? 'Не открылся при проверке' : 'Проверка ограничена' : source.via === 'kinodivbox' ? 'Резерв · KinoDivBox' : '',
     };
     enriched.description = sourceDescription(enriched);
     return enriched;
   });
-  const order = ['alloha', 'collaps', 'hdvb', 'kodik', 'vidsrc', 'multiembed', '2embed', 'kinodivbox', 'trailer'];
-  const score = s => !s.embedUrl ? 400 : s.id === 'trailer' ? 300 : s.check?.ok === false ? 200 : s.id === preferred ? -1 : s.via === 'kinodivbox' ? 100 : order.indexOf(s.id);
-  return list.sort((a, b) => score(a) - score(b));
+  return orderPlayerSources(list, preferred);
 }
 
 let metadataPromise;

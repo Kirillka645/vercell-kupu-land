@@ -1,5 +1,6 @@
 // Provider boundaries. Replace implementations without changing UI/domain code.
 import { catalogJson } from './static-catalog.js';
+import { orderPlayerSources } from './player-sources.js';
 
 const cache = new Map();
 const TTL = 5 * 60 * 1000;
@@ -402,8 +403,7 @@ export const playerSourcesAdapter = {
         localStorage.getItem('kupu:player-default') ||
         'auto';
       // Keep metadata and availability warnings while selecting a usable default.
-      const score = s => !s.embedUrl ? 400 : s.id === 'trailer' ? 300 : s.check?.ok === false ? 200 : s.id === preferred ? -1 : 0;
-      return list.sort((a, b) => score(a) - score(b));
+      return orderPlayerSources(list, preferred);
     } catch {
       return [];
     }
