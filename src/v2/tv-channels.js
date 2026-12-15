@@ -236,12 +236,12 @@ function groupLocal(channels) {
 }
 
 /** @returns {Promise<{genres:any[], channels:any[], total:number, uhdCount?:number, catalogTotal?:number}>} */
-export async function fetchTvList({ genre = 'popular', quality = '', q = '', limit = 120 } = {}) {
+export async function fetchTvList({ genre = 'popular', quality = '', q = '', limit = 120, localOnly = false } = {}) {
   // Prefer local static catalog (fast, reliable on Vercel)
   try {
     const cat = await loadTvCatalog();
     const channels = filterLocal(dedupeChannels(cat.channels), { genre, quality, q, limit });
-    if (channels.length || cat.source === 'seed') {
+    if (localOnly || channels.length || cat.source === 'seed') {
       return {
         genres: cat.genres || TV_GENRES_FALLBACK,
         channels,

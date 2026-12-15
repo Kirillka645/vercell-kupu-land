@@ -3,7 +3,7 @@ import { loadPlayerSources } from './player-sources.js';
 let catalog;
 let usingSnapshot = false;
 export const isSnapshot = () => usingSnapshot;
-async function load() {
+export async function loadSnapshot() {
   if (!catalog) catalog = fetch(assetUrl('catalog.json')).then(async (r) => {
     if (!r.ok) throw new Error('Не удалось открыть сохранённый каталог');
     return r.json();
@@ -37,6 +37,7 @@ function filter(items, p) {
       (!p.get('country') || (t.countries || []).some((c) => normalize(c.country || c.name || c) === normalize(p.get('country'))));
   });
   const sort = p.get('sort');
+  if (sort === 'az') result.sort((left, right) => left.title.localeCompare(right.title, 'ru'));
   if (sort === 'rating') result.sort((a, b) => Number(b.rating_kp) - Number(a.rating_kp));
   if (sort === 'year' || sort === 'new') result.sort((a, b) => b.year - a.year);
   if (sort === 'year_asc' || sort === 'old') result.sort((a, b) => a.year - b.year);
@@ -45,21 +46,22 @@ function filter(items, p) {
 export async function catalogJson(path) {
   const u = new URL(path, 'https://local.invalid');
   if (u.pathname === '/api/top' || u.pathname === '/api/search') {
-    const snapshot = await load();
+    const snapshot = await loadSnapshot();
     const items = filter(snapshot.items, u.searchParams);
-    if (!items.length && u.pathname === '/api/search') {
+    const filtered = ['genre', 'type', 'year', 'country', 'age', 'duration', 'rating', 'mood'].some(key => u.searchParams.has(key));
+    if (!items.length && !filtered && !u.searchParams.has('localOnly') && u.pathname === '/api/search') {
       try { const r = await apiFetch(path); if (r.ok) { const data = await r.json(); if (data.items?.length || Array.isArray(data)) return data; } } catch {}
     }
     usingSnapshot = true;
     return page(items, u.searchParams);
   }
   if (u.pathname === '/api/random') {
-    const data = await load();
+    const data = await loadSnapshot();
     return [data.items[Math.floor(Math.random() * data.items.length)]];
   }
   if (u.pathname === '/api/player') return loadPlayerSources(u.searchParams, { assetUrl, apiFetch });
   if (u.pathname === '/api/kp_info2') {
-    const data = await load();
+    const data = await loadSnapshot();
     const item = data.items.find((t) => String(t.id) === u.searchParams.get('id'));
     if (item) return { ...item, kinopoisk_id: item.id, poster_url: item.poster, cover_url: item.backdrop,
       rating_kinopoisk: item.rating_kp, genres: item.raw_data?.genres || [], name_en: item.raw_data?.name_en,

@@ -10,9 +10,9 @@ test('only HTTPS iframe URLs without userinfo are accepted', () => {
   assert.equal(safeEmbed('https://example.com/embed'), 'https://example.com/embed');
 });
 
-test('restores original providers without publishing API credentials', () => {
+test('direct Alloha comes first, then VidSrc and 2Embed', () => {
   const sources = mergeSources(live, fallback());
-  for (const id of ['alloha', 'collaps', 'hdvb', 'kodik', 'vidsrc', 'multiembed', '2embed', 'kinodivbox', 'trailer']) assert(sources.some(s => s.id === id), id);
+  assert.deepEqual(sources.map(source => source.id), ['alloha', 'vidsrc', '2embed', 'kodik', 'hdvb']);
   assert.equal(sources.find(s => s.id === 'alloha').embedUrl, live[0].embedUrl);
   assert(fallback().every(s => !s.embedUrl || !/[?&]token=/.test(s.embedUrl)));
 });
@@ -22,11 +22,11 @@ test('uses current documented VidSrc domain instead of stale API URLs', () => {
   assert.equal(sources.find(s => s.id === 'vidsrc').embedUrl, 'https://vidsrc.sh/embed/movie/tt0816692');
 });
 
-test('passes series identifiers and episodes, omits movie-only embeds', () => {
+test('matches season and episode across series players', () => {
   const sources = fallbackSources(params({ contentId: '915196', imdb: 'tt4574334', type: 'serial', season: '2', episode: '3' }));
   assert.equal(sources.find(s => s.id === 'vidsrc').embedUrl, 'https://vidsrc.sh/embed/tv/tt4574334/2/3');
-  assert(sources.find(s => s.id === 'collaps').embedUrl.endsWith('?season=2&episode=3'));
-  assert(!sources.some(s => s.id === '2embed' || s.id === 'multiembed'));
+  assert(sources.find(source => source.id === 'kodik').embedUrl.endsWith('&season=2&episode=3'));
+  assert.equal(sources.find(source => source.id === '2embed').embedUrl, 'https://www.2embed.cc/embedtv/tt4574334&s=2&e=3');
 });
 
 test('4K requires actual resolution metadata, not HD/BDRip labels or rating', () => {
@@ -40,28 +40,35 @@ test('4K requires actual resolution metadata, not HD/BDRip labels or rating', ()
   assert.match(alloha.description, /Провайдер указывает до 2160p/);
 });
 
-test('a known broken preferred source is visible but never selected automatically', () => {
+test('a server-side 404 does not demote a direct Alloha player in the browser', () => {
   const data = { sources: { alloha: { resolutions: [2160], check: { ok: false, httpStatus: 404 } } } };
-  const sources = mergeSources(live, fallback(), data, 'alloha');
-  assert.notEqual(sources[0].id, 'alloha');
+  const sources = mergeSources(live, fallback(), data);
+  assert.equal(sources[0].id, 'alloha');
   const alloha = sources.find(s => s.id === 'alloha');
   assert(alloha.embedUrl);
   assert.equal(alloha.qualityLabel, '4K · каталог');
-  assert.match(alloha.description, /HTTP 404/);
+  assert.equal(alloha.warning, '');
+  assert.equal(mergeSources(live, fallback(), data, 'vidsrc')[0].id, 'vidsrc');
 });
 
-test('unreachable API does not remove Alloha or break public fallback players', () => {
-  const sources = mergeSources([], fallback());
-  assert.equal(sources[0].id, 'collaps');
-  assert.equal(new URL(sources.find(s => s.id === 'alloha').embedUrl).searchParams.get('player'), 'Alloha');
-  assert.match(sources.find(s => s.id === 'alloha').warning, /KinoDivBox/);
-  assert(sources.filter(s => s.embedUrl).length >= 6);
+test('retired embeds cannot return through the old API or a stored preference', () => {
+  const stale = [
+    { id: 'kinodivbox', embedUrl: 'https://example.org/iframe' },
+    { id: 'alloha', embedUrl: 'https://kinodivbox.github.io/iframe?id=1&player=Alloha' },
+    { id: 'hdvb', via: 'kinodivbox', embedUrl: 'https://example.org/iframe' },
+    { id: 'collaps', embedUrl: 'https://api.namy.ws/embed/kp/1' },
+    { id: 'multiembed', embedUrl: 'https://multiembed.mov/?video_id=tt0816692' },
+    { id: 'trailer', embedUrl: 'https://api.atomics.ws/embed/trailer-kp/1' },
+  ];
+  const sources = mergeSources(stale, fallback(), {}, 'kinodivbox');
+  assert.deepEqual(sources.map(source => source.id), ['vidsrc', '2embed', 'kodik']);
+  assert.equal(mergeSources(live, fallback(), {}, 'kinodivbox')[0].id, 'alloha');
 });
 
 test('datacenter restrictions do not blacklist public sources for every viewer', () => {
   for (const httpStatus of [403, 429, 404, 410, null]) {
-    const sources = mergeSources([], fallback(), { sources: { collaps: { check: { ok: false, httpStatus } } } });
-    assert.equal(sources[0].id, 'collaps');
+    const sources = mergeSources([], fallback(), { sources: { vidsrc: { check: { ok: false, httpStatus } } } });
+    assert.equal(sources[0].id, 'vidsrc');
     if (![404, 410].includes(httpStatus)) {
       assert.equal(sources[0].warning, 'Проверка ограничена');
       assert.match(sources[0].description, /Это не доказывает/);
@@ -84,8 +91,8 @@ test('API failure and partial metadata are handled without rejecting the page', 
   const data = await loadPlayerSources(params(), { assetUrl: p => p,
     fetch: async () => { throw new Error('offline'); }, apiFetch: async () => { throw new Error('offline'); } });
   assert.equal(data.resolverAvailable, false);
-  assert.equal(data.sources[0].id, 'collaps');
-  assert(data.sources.some(s => s.id === 'alloha'));
+  assert.equal(data.sources[0].id, 'vidsrc');
+  assert(!data.sources.some(source => source.id === 'alloha'));
 });
 
 test('runtime combines server embeds, public metadata, and episode selection', async () => {
@@ -101,6 +108,23 @@ test('runtime combines server embeds, public metadata, and episode selection', a
   assert.equal(new URL(alloha.embedUrl).searchParams.get('season'), '3');
   assert.equal(new URL(alloha.embedUrl).searchParams.get('episode'), '2');
   assert.equal(alloha.maxResolution, 2160);
-  assert.match(alloha.description, /На проверенных фильмах/);
-  assert.notEqual(data.sources[0].id, 'alloha');
+  assert.equal(alloha.warning, '');
+  assert.equal(data.sources[0].id, 'alloha');
+});
+
+test('missing IMDb mapping is filled only for a matching Kinopoisk title', async () => {
+  const { loadPlayerSources } = await import('../src/v2/player-sources.js?lookup-test');
+  const query = new URLSearchParams({ contentId: '915196', type: 'series', season: '2', episode: '3' });
+  for (const kp of [915196, 12345]) {
+    const result = await loadPlayerSources(query, {
+      assetUrl: path => path,
+      fetch: async () => Response.json({ items: {} }),
+      apiFetch: async path => path === '/api/kp_info2?id=915196'
+        ? Response.json({ kinopoisk_id: kp, imdb_id: 'tt4574334' }) : Response.json({ sources: live }),
+    });
+    assert.equal(result.sources[0].id, 'alloha');
+    const vidSrc = result.sources.find(source => source.id === 'vidsrc');
+    if (kp === 915196) assert.equal(vidSrc.embedUrl, 'https://vidsrc.sh/embed/tv/tt4574334/2/3');
+    else assert.equal(vidSrc, undefined);
+  }
 });

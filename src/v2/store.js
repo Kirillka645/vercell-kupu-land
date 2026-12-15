@@ -6,7 +6,7 @@ const defaultPrefs = {
   subtitles: 'ru',
   reduceMotion: false,
   theme: 'dark', // dark | light | oled | sepia
-  accent: 'amber', // amber | rose | mint | violet | sky
+  accent: 'coral',
   density: 'comfortable', // comfortable | compact
   playerChrome: 'auto', // auto | always
   defaultPlayer: 'auto',
@@ -55,7 +55,7 @@ export const subscribe = (fn) => (listeners.add(fn), () => listeners.delete(fn))
 export function applyPreferences(p = state.preferences) {
   const root = document.documentElement;
   root.dataset.theme = p.theme || 'dark';
-  root.dataset.accent = p.accent || 'amber';
+  root.dataset.accent = p.accent || 'coral';
   root.dataset.density = p.density || 'comfortable';
   root.dataset.grid = p.gridSize || 'md';
   root.dataset.view = p.catalogView || 'grid';

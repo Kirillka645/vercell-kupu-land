@@ -18,6 +18,11 @@ assert(catalog.items.every((t) => t.title && t.source !== 'offline-fallback'), '
 const html = await readFile(new URL('index.html', out), 'utf8');
 for (const match of html.matchAll(/(?:src|href)="\.\/([^"?#]+)"/g)) await access(new URL(match[1], out));
 assert(!/href="\/(?!\/)|src="\/(?!\/)/.test(html), 'Root assets break project Pages');
+const preview = new URL('social-preview.png', out);
+await access(preview);
+for (const key of ['og:image', 'twitter:image']) {
+  assert(html.includes(`"${key}" content="https://kirillka645.github.io/vercell-kupu-land/social-preview.png"`), `Missing ${key} preview`);
+}
 const metadataText = await readFile(new URL('player-metadata.json', out), 'utf8');
 const metadata = JSON.parse(metadataText);
 assert.equal(metadata.qualityScope, 'provider-catalog-not-playback');

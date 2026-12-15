@@ -1,5 +1,6 @@
 // Provider boundaries. Replace implementations without changing UI/domain code.
-import { catalogJson } from './static-catalog.js';
+import { catalogJson, loadSnapshot } from './static-catalog.js';
+import { selectShowcase } from './showcase.js';
 import { orderPlayerSources } from './player-sources.js';
 
 const cache = new Map();
@@ -317,16 +318,23 @@ export function asItems(data) {
 }
 
 export const catalogAdapter = {
-  async search(query, { page = 1, limit = 24 } = {}) {
-    const q = String(query || '').trim();
-    if (!q) return { items: [], page: 1, pages: 0, total: 0, limit, hasMore: false };
-    return cached(`search:${q.toLowerCase()}:p${page}:l${limit}`, async () => {
-      const params = new URLSearchParams({ q, page: String(page), limit: String(limit) });
+  async showcase() {
+    const { items } = await loadSnapshot();
+    const { featured, popular } = selectShowcase(items);
+    return { featured: featured.map(mapSearchItem), popular: popular.map(mapSearchItem) };
+  },
+  async search(query, { page = 1, limit = 24, ...filters } = {}) {
+    const searchText = String(query || '').trim();
+    if (!searchText) return { items: [], page: 1, pages: 0, total: 0, limit, hasMore: false };
+    const params = new URLSearchParams({ q: searchText, page: String(page), limit: String(limit) });
+    for (const [name, value] of Object.entries(filters)) {
+      if (value && value !== 'all' && value !== 'popular') params.set(name, value);
+    }
+    return cached(`search:${params}`, async () => {
       const data = await getJson(`/api/search?${params}`);
       return asPage(data, { page, limit });
     });
   },
-
   async top({
     time = 'all',
     type = 'all',
@@ -398,18 +406,13 @@ export const playerSourcesAdapter = {
       if (extra.episode) q.set('episode', String(extra.episode));
       const data = await getJson(`/api/player?${q.toString()}`);
       const list = Array.isArray(data?.sources) ? data.sources : Array.isArray(data) ? data : [];
-      const preferred =
-        localStorage.getItem('kupu:player') ||
-        localStorage.getItem('kupu:player-default') ||
-        'auto';
-      // Keep metadata and availability warnings while selecting a usable default.
-      return orderPlayerSources(list, preferred);
+      const preferred = localStorage.getItem('kupu:player-default') || 'auto';
+      const suggestKodik = !extra.genres?.length || extra.genres.some(genre => /^(аниме|дорама)$/i.test(genre)) ||
+        extra.countries?.some(country => /япония|корея|китай|тайвань|таиланд/i.test(country));
+      return orderPlayerSources(list.filter(source => source.id !== 'kodik' || suggestKodik), preferred);
     } catch {
       return [];
     }
-  },
-  remember(sourceId) {
-    if (sourceId) localStorage.setItem('kupu:player', sourceId);
   },
 };
 
